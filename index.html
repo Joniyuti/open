@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>VERDANT FRONTIER</title>
+  
+<script type="module">
+import init, * as bindings from './open2-b6f9edc0c03f7e83.js';
+
+window.wasmBindings = bindings;
+
+let wasm;
+try {
+
+    wasm = await init({ module_or_path: './open2-c7983ddf97bc1635_bg.wasm' });
+} catch (error) {
+    dispatchEvent(new CustomEvent("TrunkApplicationStartupFailed", {detail: {error}}));
+    throw error;
+}
+
+
+dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
+
+</script>
+  <style>
+    :root {
+      --bg-outer: #080c12;
+      --ui-surface: rgba(12, 19, 28, 0.92);
+      --ui-surface-solid: #101824;
+      --ui-border: rgba(132, 224, 190, 0.38);
+      --ui-accent: #56e3a8;
+      --ui-accent-2: #57c4f7;
+      --ui-danger: #ff5b6e;
+      --ui-text: #f3f7fb;
+      --ui-muted: #9eb3c7;
+      --shadow-strong: 0 18px 48px rgba(0, 0, 0, 0.65);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background:
+        radial-gradient(circle at 20% 15%, rgba(45, 118, 96, 0.22), transparent 45%),
+        radial-gradient(circle at 80% 85%, rgba(46, 108, 152, 0.2), transparent 45%),
+        var(--bg-outer);
+      color: var(--ui-text);
+      font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+
+    /* 9:16 固定ゲームフレーム */
+    #app-stage {
+      position: relative;
+      aspect-ratio: 9 / 16;
+      height: 100dvh;
+      max-width: 100vw;
+      max-height: 100dvh;
+      width: min(100vw, calc(100dvh * 9 / 16));
+      overflow: hidden;
+      background: #0d1620;
+      box-shadow: 0 0 0 1px rgba(132, 224, 190, 0.18), 0 24px 80px rgba(0, 0, 0, 0.78);
+      container-type: size;
+    }
+
+    /* 3D 描画キャンバス（最背面） */
+    #game-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    /* XYZ ギズモラベル */
+    #axis-gizmo-labels {
+      position: absolute;
+      display: none;
+      z-index: 15;
+      pointer-events: none;
+    }
+
+    .gizmo-axis-tag {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      padding: 2px 7px;
+      border-radius: 7px;
+      font-size: clamp(14px, 4cqw, 22px);
+      font-weight: 900;
+      line-height: 1.1;
+      color: #ffffff;
+      background: rgba(8, 14, 22, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+    }
+
+    #gizmo-label-x { color: #ff7a7a; border-color: rgba(255, 110, 110, 0.7); }
+    #gizmo-label-y { color: #7dff9b; border-color: rgba(110, 255, 140, 0.7); }
+    #gizmo-label-z { color: #7ec2ff; border-color: rgba(110, 185, 255, 0.7); }
+
+    /* 独立スクリーン共通 */
+    .screen-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: none;
+      flex-direction: column;
+      pointer-events: none;
+    }
+    .screen-layer.is-active {
+      display: flex;
+    }
+
+    /* ==================== タイトル画面 ==================== */
+    #screen-title {
+      z-index: 20;
+      justify-content: space-between;
+      padding: 0 0 6.5cqh 0;
+      background: linear-gradient(
+        180deg,
+        rgba(8, 16, 26, 0.42) 0%,
+        rgba(8, 16, 26, 0.08) 38%,
+        rgba(8, 16, 26, 0.25) 68%,
+        rgba(6, 12, 18, 0.82) 100%
+      );
+      pointer-events: auto;
+    }
+
+    .title-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      padding: 2.2cqh 4cqw;
+      background: rgba(0, 0, 0, 0.10);
+    }
+
+    .title-brand-badge {
+      padding: 1.8cqw 3.8cqw;
+      border-radius: 999px;
+      background: rgba(12, 22, 32, 0.78);
+      border: 1px solid rgba(132, 224, 190, 0.45);
+      font-size: clamp(16px, 4.2cqw, 25px);
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: var(--ui-accent);
+      backdrop-filter: blur(8px);
+    }
+
+    .title-header-actions {
+      display: flex;
+      gap: 2.8cqw;
+    }
+
+    .title-hero {
+      text-align: center;
+      margin-top: auto;
+      margin-bottom: 5cqh;
+      padding: 0 5cqw;
+    }
+
+    .title-sub {
+      font-size: clamp(16px, 4.2cqw, 26px);
+      letter-spacing: 0.24em;
+      color: #c8f3e3;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+      margin-bottom: 1.6cqh;
+      font-weight: 700;
+    }
+
+    .title-logo {
+      margin: 0;
+      font-size: clamp(36px, 10.4cqw, 72px);
+      line-height: 1.05;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      color: #ffffff;
+      text-shadow:
+        0 4px 0 rgba(16, 48, 42, 0.9),
+        0 12px 32px rgba(0, 0, 0, 0.75);
+    }
+
+    .title-logo span {
+      display: block;
+      color: var(--ui-accent);
+      font-size: 0.78em;
+      letter-spacing: 0.16em;
+      margin-top: 0.2em;
+    }
+
+    .title-footer {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2.2cqh;
+      width: 100%;
+      padding: 2cqh 4cqw 1.4cqh 4cqw;
+      background: rgba(0, 0, 0, 0.10);
+    }
+
+    .btn-primary-title {
+      width: min(88%, 480px);
+      min-height: clamp(60px, 8.4cqh, 90px);
+      border-radius: 18px;
+      border: 2px solid rgba(154, 255, 214, 0.88);
+      background: linear-gradient(135deg, #1ea974 0%, #147f66 55%, #166a85 100%);
+      color: #ffffff;
+      font-size: clamp(22px, 5.8cqw, 36px);
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      cursor: pointer;
+      box-shadow: 0 10px 28px rgba(10, 120, 88, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+
+    .btn-primary-title:hover {
+      filter: brightness(1.08);
+      transform: translateY(-2px);
+    }
+
+    .btn-primary-title:active {
+      transform: translateY(1px) scale(0.985);
+    }
+
+    .title-hint {
+      font-size: clamp(15px, 3.9cqw, 23px);
+      font-weight: 600;
+      color: rgba(238, 248, 252, 0.92);
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+      letter-spacing: 0.06em;
+    }
+
+    /* ==================== ゲーム画面 ==================== */
+    #screen-game {
+      z-index: 10;
+      justify-content: space-between;
+      padding: 0;
+    }
+
+    /* 上部UIエリア（3Dに被せる 10% 黒背景・カメラ回転遮断） */
+    .game-topbar-band {
+      width: 100%;
+      padding: 2.2cqh 3.4cqw 2.4cqh 3.4cqw;
+      background: rgba(0, 0, 0, 0.10);
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    .game-topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      gap: 2cqw;
+    }
+
+    .game-hud-pill {
+      display: flex;
+      flex-direction: column;
+      gap: 0.45cqh;
+      padding: 1.8cqw 3.2cqw;
+      border-radius: 16px;
+      background: rgba(10, 18, 26, 0.76);
+      border: 1px solid rgba(132, 224, 190, 0.34);
+      backdrop-filter: blur(8px);
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .game-hud-header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1.8cqw;
+    }
+
+    .game-hud-title {
+      font-size: clamp(14px, 3.6cqw, 21px);
+      font-weight: 800;
+      color: var(--ui-muted);
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+    }
+
+    .game-hud-period {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.25cqh 2.2cqw;
+      border-radius: 999px;
+      font-size: clamp(13px, 3.4cqw, 20px);
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      color: #09151c;
+      background: var(--ui-accent);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      white-space: nowrap;
+    }
+
+    .game-hud-period[data-period="朝"] {
+      background: #ffd180;
+      color: #1f170b;
+    }
+    .game-hud-period[data-period="昼"] {
+      background: #56e3a8;
+      color: #071b14;
+    }
+    .game-hud-period[data-period="夕方"] {
+      background: #ff9a62;
+      color: #210e06;
+    }
+    .game-hud-period[data-period="夜"] {
+      background: #7ab8ff;
+      color: #091426;
+    }
+
+    .game-hud-datetime {
+      font-size: clamp(15px, 4.0cqw, 24px);
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    .game-hud-coords {
+      font-size: clamp(13px, 3.5cqw, 21px);
+      font-variant-numeric: tabular-nums;
+      color: var(--ui-accent);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .game-topbar-actions {
+      display: flex;
+      gap: 2.0cqw;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      width: clamp(64px, 16.5cqw, 98px);
+      height: clamp(64px, 16.5cqw, 98px);
+      border-radius: 18px;
+      border: 1.5px solid rgba(132, 224, 190, 0.52);
+      background: rgba(12, 22, 32, 0.86);
+      color: #f3f7fb;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+      transition: transform 0.1s ease, background 0.15s ease;
+      padding: 0;
+    }
+
+    .icon-btn:hover {
+      background: rgba(24, 42, 56, 0.94);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.94);
+    }
+
+    .icon-btn-reset {
+      border-color: rgba(87, 196, 247, 0.72);
+      background: rgba(14, 34, 52, 0.90);
+      color: #9be0ff;
+    }
+
+    .icon-btn-reset:hover {
+      background: rgba(24, 58, 86, 0.96);
+    }
+
+    .icon-btn svg {
+      width: 60%;
+      height: 60%;
+      display: block;
+    }
+
+    /* 下部UIエリア（3Dに被せる 10% 黒背景・カメラ回転遮断） */
+    .game-controls-band {
+      width: 100%;
+      padding: 2.2cqh 4.6cqw max(2.4cqh, env(safe-area-inset-bottom)) 3.2cqw;
+      background: rgba(0, 0, 0, 0.10);
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    .game-controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 2.5cqw;
+      width: 100%;
+    }
+
+    /* PCモード用キー表示 */
+    .pc-key-bar {
+      display: none;
+      width: 100%;
+      padding: 1.6cqh 3.2cqw;
+      border-radius: 16px;
+      background: rgba(10, 18, 26, 0.78);
+      border: 1px solid rgba(132, 224, 190, 0.34);
+      backdrop-filter: blur(8px);
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 1.2cqh 2.6cqw;
+    }
+
+    .pc-key-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 1.2cqw;
+      font-size: clamp(13px, 3.3cqw, 19px);
+      font-weight: 700;
+      color: var(--ui-text);
+      white-space: nowrap;
+    }
+
+    .pc-key-cap {
+      padding: 0.25cqh 1.6cqw;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(132, 224, 190, 0.55);
+      color: var(--ui-accent);
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #screen-game[data-control-mode="pc"] .game-controls {
+      display: none;
+    }
+
+    #screen-game[data-control-mode="pc"] .pc-key-bar {
+      display: flex;
+    }
+
+    /* 仮想スティック */
+    .joystick-zone {
+      position: relative;
+      margin-left: 1.5cqw;
+      flex-shrink: 0;
+      width: clamp(120px, 31cqw, 186px);
+      height: clamp(120px, 31cqw, 186px);
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.14) 0%, rgba(12, 24, 34, 0.56) 72%);
+      border: 2px solid rgba(132, 224, 190, 0.48);
+      touch-action: none;
+      backdrop-filter: blur(4px);
+    }
+
+    .joystick-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 42%;
+      height: 42%;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #7bf4c4, #1c986c 72%);
+      border: 2px solid rgba(255, 255, 255, 0.82);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+
+    /* ジャンプ＆攻撃ボタン：間隔を広げて視認性・誤操作防止を強化 */
+    .action-cluster {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 6.2cqw;
+      flex-shrink: 0;
+    }
+
+    .action-btn {
+      width: clamp(102px, 26.5cqw, 160px);
+      height: clamp(102px, 26.5cqw, 160px);
+      border-radius: 50%;
+      border: 2.5px solid rgba(255, 255, 255, 0.78);
+      color: #ffffff;
+      font-size: clamp(18px, 4.9cqw, 30px);
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      cursor: pointer;
+      touch-action: none;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+      transition: transform 0.08s ease, filter 0.1s ease;
+    }
+
+    .action-btn svg {
+      width: 36%;
+      height: 36%;
+    }
+
+    .action-btn:active,
+    .action-btn.is-pressed {
+      transform: scale(0.92);
+      filter: brightness(1.16);
+    }
+
+    #btn-jump {
+      background: linear-gradient(145deg, rgba(87, 196, 247, 0.94), rgba(24, 110, 168, 0.94));
+    }
+
+    #btn-attack {
+      background: linear-gradient(145deg, rgba(255, 128, 92, 0.95), rgba(196, 62, 54, 0.95));
+    }
+
+    /* ==================== ダイアログ共通 ==================== */
+    .dialog-backdrop {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 4cqh 4.2cqw;
+      background: rgba(4, 9, 14, 0.72);
+      backdrop-filter: blur(6px);
+      pointer-events: auto;
+    }
+
+    .dialog-backdrop.is-open {
+      display: flex;
+    }
+
+    #dialog-settings { z-index: 40; }
+    #dialog-help { z-index: 40; }
+    #dialog-confirm-delete { z-index: 60; }
+
+    .dialog-card {
+      position: relative;
+      width: 100%;
+      max-height: 84cqh;
+      background: var(--ui-surface-solid);
+      border: 1.5px solid var(--ui-border);
+      border-radius: 22px;
+      box-shadow: var(--shadow-strong);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .dialog-header {
+      position: relative;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      padding: 2.4cqh 20cqw 2.2cqh 5.5cqw;
+      border-bottom: 1px solid rgba(132, 224, 190, 0.25);
+      background: rgba(16, 28, 40, 0.98);
+    }
+
+    .dialog-title {
+      margin: 0;
+      font-size: clamp(22px, 5.8cqw, 34px);
+      font-weight: 900;
+      color: #ffffff;
+      letter-spacing: 0.04em;
+    }
+
+    /* 閉じるボタン：明るい背景＋太い白×で同化を完全防止 */
+    .dialog-close-btn {
+      position: absolute;
+      top: 50%;
+      right: 3.2cqw;
+      transform: translateY(-50%);
+      width: clamp(50px, 12.5cqw, 72px);
+      height: clamp(50px, 12.5cqw, 72px);
+      border-radius: 14px;
+      border: 2px solid #ffffff;
+      background: #e6485c;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    }
+
+    .dialog-close-btn:hover {
+      background: #ff5e72;
+    }
+
+    .dialog-close-btn svg {
+      width: 54%;
+      height: 54%;
+      display: block;
+    }
+
+    /* ==================== 自作スクロールバー ==================== */
+    .custom-scroll-shell {
+      position: relative;
+      display: flex;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .custom-scroll-viewport {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 2.6cqh 4.5cqw;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      touch-action: pan-y;
+    }
+
+    .custom-scroll-viewport::-webkit-scrollbar {
+      display: none;
+    }
+
+    .custom-scrollbar-track {
+      flex: 0 0 clamp(24px, 5.6cqw, 32px);
+      margin: 1.4cqh 1.8cqw 1.4cqh 0;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.10);
+      border: 1px solid rgba(132, 224, 190, 0.25);
+      position: relative;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    .custom-scrollbar-thumb {
+      position: absolute;
+      left: 2px;
+      right: 2px;
+      top: 2px;
+      height: 40px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #64ebb5, #299f77);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      cursor: grab;
+      touch-action: none;
+    }
+
+    /* ==================== 設定ダイアログ内部 ==================== */
+    .setting-group {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(132, 224, 190, 0.20);
+      border-radius: 16px;
+      padding: 2.4cqh 4.2cqw;
+      margin-bottom: 2.2cqh;
+    }
+
+    .setting-label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.4cqh;
+      font-size: clamp(19px, 4.9cqw, 28px);
+      font-weight: 800;
+    }
+
+    .setting-value {
+      color: var(--ui-accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .range-slider {
+      width: 100%;
+      height: 40px;
+      accent-color: #56e3a8;
+      cursor: pointer;
+    }
+
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: clamp(19px, 4.9cqw, 28px);
+      font-weight: 800;
+    }
+
+    .toggle-btn {
+      min-width: clamp(92px, 24cqw, 136px);
+      min-height: clamp(48px, 6.4cqh, 62px);
+      border-radius: 999px;
+      border: 1.5px solid rgba(132, 224, 190, 0.5);
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      font-size: clamp(17px, 4.4cqw, 25px);
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .toggle-btn.is-on {
+      background: linear-gradient(135deg, #27b980, #167a63);
+      border-color: #7bf4c4;
+    }
+
+    .mode-switch-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2.2cqw;
+      margin-top: 1.2cqh;
+    }
+
+    .mode-btn {
+      min-height: clamp(50px, 6.8cqh, 66px);
+      border-radius: 14px;
+      border: 1.5px solid rgba(132, 224, 190, 0.45);
+      background: rgba(255, 255, 255, 0.10);
+      color: var(--ui-text);
+      font-size: clamp(17px, 4.4cqw, 25px);
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .mode-btn.is-active {
+      background: linear-gradient(135deg, #27b980, #167a63);
+      border-color: #7bf4c4;
+      color: #ffffff;
+    }
+
+    .btn-danger-outline {
+      width: 100%;
+      min-height: clamp(56px, 7.6cqh, 74px);
+      border-radius: 16px;
+      border: 2px solid rgba(255, 110, 128, 0.85);
+      background: rgba(255, 91, 110, 0.22);
+      color: #ffffff;
+      font-size: clamp(18px, 4.7cqw, 27px);
+      font-weight: 900;
+      cursor: pointer;
+      margin-top: 0.8cqh;
+    }
+
+    /* ==================== 削除確認ダイアログ内部 ==================== */
+    .confirm-body {
+      padding: 3.2cqh 5cqw 3.6cqh 5cqw;
+      text-align: center;
+    }
+
+    .confirm-text {
+      font-size: clamp(18px, 4.7cqw, 27px);
+      line-height: 1.65;
+      color: #f3f8fc;
+      margin: 0 0 3.2cqh 0;
+      font-weight: 600;
+    }
+
+    .confirm-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 3cqw;
+    }
+
+    .btn-secondary {
+      min-height: clamp(54px, 7.2cqh, 70px);
+      border-radius: 14px;
+      border: 1.5px solid rgba(255, 255, 255, 0.36);
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      font-size: clamp(18px, 4.5cqw, 26px);
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .btn-danger-solid {
+      min-height: clamp(54px, 7.2cqh, 70px);
+      border-radius: 14px;
+      border: 1.5px solid rgba(255, 180, 190, 0.9);
+      background: linear-gradient(135deg, #e64255, #b42638);
+      color: #ffffff;
+      font-size: clamp(18px, 4.5cqw, 26px);
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    /* ==================== ヘルプダイアログ内部 ==================== */
+    .help-section {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(132, 224, 190, 0.20);
+      border-radius: 16px;
+      padding: 2.2cqh 4.2cqw;
+      margin-bottom: 2cqh;
+    }
+
+    .help-section h3 {
+      margin: 0 0 1.2cqh 0;
+      font-size: clamp(20px, 5cqw, 29px);
+      font-weight: 900;
+      color: var(--ui-accent);
+    }
+
+    .help-section p,
+    .help-section li {
+      font-size: clamp(18px, 4.5cqw, 26px);
+      line-height: 1.65;
+      color: #f0f7fc;
+      margin: 0 0 1cqh 0;
+    }
+
+    .help-section ul {
+      padding-left: 5.5cqw;
+      margin: 0;
+    }
+  </style>
+<link rel="modulepreload" href="./open2-b6f9edc0c03f7e83.js" crossorigin="anonymous" integrity="sha384-oJV0VJ2D0aUJJVH5IjtfwgJaJe0GZfAV5WRAAlStwZLf5m+4hqoxAw17BIB65fHO"><link rel="preload" href="./open2-c7983ddf97bc1635_bg.wasm" crossorigin="anonymous" integrity="sha384-CwromAFswz2uR02NTWxHHR3kIBgDMR/ZDZzeJRPUy2U5r1aHmhjdXrfZ3u5IF1fV" as="fetch" type="application/wasm"></head>
+<body>
+  <div id="app-stage">
+    <!-- 3D WebGL2 Canvas -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- XYZ ギズモラベル -->
+    <div id="axis-gizmo-labels" aria-hidden="true">
+      <span id="gizmo-label-x" class="gizmo-axis-tag">X</span>
+      <span id="gizmo-label-y" class="gizmo-axis-tag">Y</span>
+      <span id="gizmo-label-z" class="gizmo-axis-tag">Z</span>
+    </div>
+
+    <!-- タイトル画面 -->
+    <section id="screen-title" class="screen-layer is-active" aria-label="タイトル画面">
+      <header class="title-header">
+        <div class="title-brand-badge">OPEN WORLD</div>
+        <div class="title-header-actions">
+          <button id="title-btn-help" class="icon-btn" type="button" aria-label="ヘルプ">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9.5"></circle>
+              <path d="M9.4 9.2a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.2-2.6 3.9"></path>
+              <circle cx="12" cy="17.3" r="0.9" fill="currentColor" stroke="none"></circle>
+            </svg>
+          </button>
+          <button id="title-btn-settings" class="icon-btn" type="button" aria-label="設定">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3.2"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="title-hero">
+        <div class="title-sub">RUST × WASM 3D</div>
+        <h1 class="title-logo">VERDANT<span>FRONTIER</span></h1>
+      </div>
+
+      <footer class="title-footer">
+        <button id="btn-start-new" class="btn-primary-title" type="button">はじめから</button>
+        <button id="btn-start-continue" class="btn-primary-title" type="button" style="display:none;">つづきから</button>
+        <div class="title-hint">広大な大地を自由に駆け巡ろう</div>
+      </footer>
+    </section>
+
+    <!-- ゲーム画面 -->
+    <section id="screen-game" class="screen-layer" data-control-mode="mobile" aria-label="ゲーム画面">
+      <div id="game-topbar-band" class="game-topbar-band">
+        <div class="game-topbar">
+          <div class="game-hud-pill">
+            <div class="game-hud-header-row">
+              <div class="game-hud-title">草原フィールド</div>
+              <span id="hud-time-period" class="game-hud-period" data-period="朝">朝</span>
+            </div>
+            <div id="hud-datetime" class="game-hud-datetime">2027/01/01 09:00</div>
+            <div id="hud-coords" class="game-hud-coords">X: 0.0 / Z: 0.0</div>
+          </div>
+          <div class="game-topbar-actions">
+            <button id="game-btn-reset" class="icon-btn icon-btn-reset" type="button" aria-label="地形再生成・位置リセット" title="地形再生成・位置リセット">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+                <polyline points="21 3 21 9 15 9"></polyline>
+              </svg>
+            </button>
+            <button id="game-btn-help" class="icon-btn" type="button" aria-label="ヘルプ">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9.5"></circle>
+                <path d="M9.4 9.2a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.2-2.6 3.9"></path>
+                <circle cx="12" cy="17.3" r="0.9" fill="currentColor" stroke="none"></circle>
+              </svg>
+            </button>
+            <button id="game-btn-settings" class="icon-btn" type="button" aria-label="設定">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3.2"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="game-controls-band" class="game-controls-band">
+        <div class="game-controls">
+          <div id="joystick-zone" class="joystick-zone" aria-label="移動スティック">
+            <div id="joystick-knob" class="joystick-knob"></div>
+          </div>
+          <div class="action-cluster">
+            <button id="btn-jump" class="action-btn" type="button" aria-label="ジャンプ">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 19V5"></path>
+                <path d="M6 11l6-6 6 6"></path>
+              </svg>
+              <span>JUMP</span>
+            </button>
+            <button id="btn-attack" class="action-btn" type="button" aria-label="攻撃">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14.5 4.5l5 5-9.8 9.8-4.7 1.2 1.2-4.7z"></path>
+                <path d="M12.5 6.5l5 5"></path>
+              </svg>
+              <span>ATK</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="pc-key-bar" class="pc-key-bar" aria-label="PC操作キー一覧">
+          <span class="pc-key-item"><span class="pc-key-cap">WASD / 矢印</span>移動</span>
+          <span class="pc-key-item"><span class="pc-key-cap">Shift</span>ダッシュ</span>
+          <span class="pc-key-item"><span class="pc-key-cap">Space</span>ジャンプ</span>
+          <span class="pc-key-item"><span class="pc-key-cap">J / 左Click</span>攻撃</span>
+          <span class="pc-key-item"><span class="pc-key-cap">Q・E / マウス</span>視点</span>
+          <span class="pc-key-item"><span class="pc-key-cap">ESC</span>解除</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 設定ダイアログ -->
+    <div id="dialog-settings" class="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="dialog-card">
+        <div class="dialog-header">
+          <h2 id="settings-title" class="dialog-title">設定</h2>
+          <button id="close-settings" class="dialog-close-btn" type="button" aria-label="閉じる">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round">
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+        <div class="custom-scroll-shell" data-scroll-id="settings">
+          <div id="scroll-viewport-settings" class="custom-scroll-viewport">
+            <div class="setting-group">
+              <div class="setting-label-row">
+                <span>操作モード</span>
+                <span id="val-control-mode" class="setting-value">スマホ</span>
+              </div>
+              <div class="mode-switch-group">
+                <button id="btn-mode-mobile" class="mode-btn is-active" type="button">スマホ</button>
+                <button id="btn-mode-pc" class="mode-btn" type="button">PC</button>
+              </div>
+            </div>
+
+            <div class="setting-group">
+              <div class="setting-label-row">
+                <span>BGM 音量</span>
+                <span id="val-bgm-vol" class="setting-value">55%</span>
+              </div>
+              <input id="input-bgm-vol" class="range-slider" type="range" min="0" max="100" step="1" value="55" />
+            </div>
+
+            <div class="setting-group">
+              <div class="setting-label-row">
+                <span>SE 音量</span>
+                <span id="val-se-vol" class="setting-value">75%</span>
+              </div>
+              <input id="input-se-vol" class="range-slider" type="range" min="0" max="100" step="1" value="75" />
+            </div>
+
+            <div class="setting-group">
+              <div class="toggle-row">
+                <span>ミュート</span>
+                <button id="btn-toggle-mute" class="toggle-btn" type="button">OFF</button>
+              </div>
+            </div>
+
+            <div class="setting-group">
+              <div class="setting-label-row">
+                <span>カメラ感度</span>
+                <span id="val-cam-sens" class="setting-value">1.0</span>
+              </div>
+              <input id="input-cam-sens" class="range-slider" type="range" min="4" max="20" step="1" value="10" />
+            </div>
+
+            <div class="setting-group">
+              <div class="setting-label-row">
+                <span>セーブデータ管理</span>
+              </div>
+              <button id="btn-open-delete-confirm" class="btn-danger-outline" type="button">セーブデータを削除する</button>
+            </div>
+          </div>
+          <div id="scroll-track-settings" class="custom-scrollbar-track">
+            <div id="scroll-thumb-settings" class="custom-scrollbar-thumb"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ヘルプダイアログ -->
+    <div id="dialog-help" class="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <div class="dialog-card">
+        <div class="dialog-header">
+          <h2 id="help-title" class="dialog-title">操作方法・ヘルプ</h2>
+          <button id="close-help" class="dialog-close-btn" type="button" aria-label="閉じる">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round">
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+        <div class="custom-scroll-shell" data-scroll-id="help">
+          <div id="scroll-viewport-help" class="custom-scroll-viewport">
+            <div class="help-section">
+              <h3>スマホ操作</h3>
+              <ul>
+                <li><strong>左下のスティック</strong>：移動（大きく倒すとダッシュ）</li>
+                <li><strong>画面の空白をドラッグ</strong>：カメラの向きを回転</li>
+                <li><strong>JUMP ボタン</strong>：ジャンプ</li>
+                <li><strong>ATK ボタン</strong>：剣の斬撃アクション</li>
+              </ul>
+            </div>
+
+            <div class="help-section">
+              <h3>PC操作</h3>
+              <ul>
+                <li><strong>WASD / 矢印キー</strong>：移動</li>
+                <li><strong>Shift キー</strong>：ダッシュ</li>
+                <li><strong>Space キー</strong>：ジャンプ</li>
+                <li><strong>J キー / 左クリック</strong>：攻撃（スラッシュ）</li>
+                <li><strong>中部クリック / Q・E キー</strong>：カメラ回転（ESCで解除）</li>
+              </ul>
+            </div>
+
+            <div class="help-section">
+              <h3>自動セーブについて</h3>
+              <p>プレイヤーの位置・向き・ゲーム状態は最適なタイミングで自動セーブされます。設定ダイアログで変更した音量やカメラ感度も自動で保存されます。</p>
+            </div>
+
+            <div class="help-section">
+              <h3>BGM・サウンド</h3>
+              <p>タイトル画面とフィールド画面で異なるアンビエントBGMが流れます。効果音（足音・ジャンプ・着地・斬撃）は重なっても音が割れないようリミッターを通しています。</p>
+            </div>
+          </div>
+          <div id="scroll-track-help" class="custom-scrollbar-track">
+            <div id="scroll-thumb-help" class="custom-scrollbar-thumb"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 削除確認ダイアログ -->
+    <div id="dialog-confirm-delete" class="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-delete-title">
+      <div class="dialog-card">
+        <div class="dialog-header">
+          <h2 id="confirm-delete-title" class="dialog-title">削除の確認</h2>
+          <button id="close-confirm-delete" class="dialog-close-btn" type="button" aria-label="閉じる">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round">
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+        <div class="confirm-body">
+          <p class="confirm-text">
+            設定を含むすべてのセーブデータを削除して、初期状態に戻します。<br />
+            この操作は取り消せません。本当に削除しますか？
+          </p>
+          <div class="confirm-actions">
+            <button id="btn-cancel-delete" class="btn-secondary" type="button">キャンセル</button>
+            <button id="btn-exec-delete" class="btn-danger-solid" type="button">削除する</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

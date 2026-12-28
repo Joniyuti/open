@@ -6,14 +6,14 @@
   <title>VERDANT FRONTIER</title>
   
 <script type="module">
-import init, * as bindings from './open2-c1c1bb8176a39682.js';
+import init, * as bindings from './open2-487f79269c10d11f.js';
 
 window.wasmBindings = bindings;
 
 let wasm;
 try {
 
-    wasm = await init({ module_or_path: './open2-6ad441cb705db40c_bg.wasm' });
+    wasm = await init({ module_or_path: './open2-66269c39a9fa55e3_bg.wasm' });
 } catch (error) {
     dispatchEvent(new CustomEvent("TrunkApplicationStartupFailed", {detail: {error}}));
     throw error;
@@ -933,7 +933,7 @@ dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
       margin: 0;
     }
   </style>
-<link rel="modulepreload" href="./open2-c1c1bb8176a39682.js" crossorigin="anonymous" integrity="sha384-sPFA8DQBLBBk9zWxlKI2z9/lyHEAItmaHoo6h23momGm7obu7fMT48VchWSrh2+E"><link rel="preload" href="./open2-6ad441cb705db40c_bg.wasm" crossorigin="anonymous" integrity="sha384-b5D4mh+Sqf2XlhcyFu7kBGQZBpvvD1fSAT379BEsJOmkAdTEK7D2R1CeiHwNbzmE" as="fetch" type="application/wasm"></head>
+<link rel="modulepreload" href="./open2-487f79269c10d11f.js" crossorigin="anonymous" integrity="sha384-y2CmSkDoAkaMtaEVoiiKlYH/izJ5X06DoThIFR9huxVcJ9EdkX6vfWQPh9XnXUQr"><link rel="preload" href="./open2-66269c39a9fa55e3_bg.wasm" crossorigin="anonymous" integrity="sha384-Bafu06AmWRK5Jl4+jccwX9dA4Y889I1JjSsU1gSR66kz+XchFDrrsJ96jyugL9+b" as="fetch" type="application/wasm"></head>
 <body>
   <div id="app-stage">
     <!-- 3D WebGL2 Canvas -->
